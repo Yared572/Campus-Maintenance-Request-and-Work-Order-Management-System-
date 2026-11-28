@@ -11,6 +11,6 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration @EnableMethodSecurity
 public class SecurityConfig {
  @Bean PasswordEncoder passwordEncoder(){return new BCryptPasswordEncoder();}
- @Bean UserDetailsService userDetailsService(UserRepository users){return username->users.findByUsername(username).filter(u->u.active).map(u->User.withUsername(u.username).password(u.passwordHash).roles(u.role.name()).build()).orElseThrow(()->new UsernameNotFoundException("Account not found"));}
- @Bean SecurityFilterChain filterChain(HttpSecurity http)throws Exception{return http.csrf(c->c.disable()).authorizeHttpRequests(a->a.requestMatchers("/api/auth/register","/api/health","/h2-console/**").permitAll().anyRequest().authenticated()).httpBasic(Customizer.withDefaults()).headers(h->h.frameOptions(f->f.sameOrigin())).build();}
+ @Bean UserDetailsService userDetailsService(UserRepository users){return usernameOrEmail->users.findByUsernameOrEmail(usernameOrEmail,usernameOrEmail).filter(u->u.active).map(u->User.withUsername(u.username).password(u.passwordHash).roles(u.role.name()).build()).orElseThrow(()->new UsernameNotFoundException("Account not found"));}
+ @Bean SecurityFilterChain filterChain(HttpSecurity http)throws Exception{return http.csrf(c->c.disable()).authorizeHttpRequests(a->a.requestMatchers("/api/auth/register","/api/auth/login","/api/auth/logout","/api/auth/password-reset/request","/api/auth/password-reset/confirm","/api/health","/h2-console/**").permitAll().anyRequest().authenticated()).httpBasic(Customizer.withDefaults()).headers(h->h.frameOptions(f->f.sameOrigin())).build();}
 }

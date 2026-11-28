@@ -3,6 +3,10 @@ import com.dbu.maintenance.domain.enums.PriorityLevel;
 public final class Requests {
  private Requests() {}
  public record RegisterUser(String username,String email,String password,String fullName,String role) {}
+ public record LoginUser(String usernameOrEmail,String password) {}
+ public record PasswordChange(String currentPassword,String newPassword) {}
+ public record PasswordResetRequest(String username) {}
+ public record PasswordResetConfirm(String username,String code,String newPassword) {}
  public record CreateRequest(String title,String description,String category,String building,String room,PriorityLevel priority) {}
  public record Assignment(Long technicianId,String instructions) {}
  public record Note(String text) {}

@@ -8,13 +8,69 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
+import java.security.SecureRandom;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.*;
 
 @Service @Transactional
 public class MaintenanceService {
  private final UserRepository users; private final RequestRepository requests; private final HistoryRepository history; private final PasswordEncoder encoder;
+ private final SecureRandom secureRandom=new SecureRandom();
+ private final Map<Long,ResetCode> resetCodes=new ConcurrentHashMap<>();
+ private record ResetCode(String hash,Instant expiresAt,int attempts) {}
  public MaintenanceService(UserRepository u,RequestRepository r,HistoryRepository h,PasswordEncoder e){users=u;requests=r;history=h;encoder=e;}
- public Map<String,Object> register(RegisterUser in){if(in.username()==null||in.username().isBlank()||in.email()==null||in.password()==null||in.password().length()<8||in.fullName()==null)throw bad("Username, email, name and password (8+ characters) are required"); if(users.existsByUsername(in.username())||users.existsByEmail(in.email()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Username or email already exists"); UserRole role;try{role=UserRole.valueOf(in.role()==null?"STUDENT":in.role().toUpperCase());}catch(Exception e){role=UserRole.STUDENT;} if(role!=UserRole.STUDENT&&role!=UserRole.STAFF)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Public registration is limited to student and staff accounts"); UserEntity u=users.save(new UserEntity(in.username(),in.email(),encoder.encode(in.password()),in.fullName(),role)); return userView(u);}
+ public Map<String,Object> register(RegisterUser in){
+  String username=in.username()==null?"":in.username().trim();
+  String email=in.email()==null?"":in.email().trim();
+  String fullName=in.fullName()==null?"":in.fullName().trim();
+  if(username.isBlank()||email.isBlank()||in.password()==null||fullName.isBlank())throw bad("Username, email, full name and password are required");
+  if(!username.matches("[A-Za-z0-9._-]{3,50}"))throw bad("Username must be 3-50 characters and contain only letters, numbers, dots, underscores or hyphens");
+  if(!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))throw bad("Enter a valid email address");
+  if(in.password().length()<8)throw bad("Password must contain at least 8 characters");
+  if(users.existsByUsername(username)||users.existsByEmail(email))throw new ResponseStatusException(HttpStatus.CONFLICT,"Username or email already exists");
+  UserRole role;
+  try{role=UserRole.valueOf(in.role()==null?"STUDENT":in.role().trim().toUpperCase());}catch(Exception e){throw bad("Choose Student or Staff");}
+  if(role!=UserRole.STUDENT&&role!=UserRole.STAFF)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Public registration is limited to student and staff accounts");
+  UserEntity u=users.save(new UserEntity(username,email,encoder.encode(in.password()),fullName,role));
+  return userView(u);
+ }
+ public Map<String,Object> login(LoginUser in){
+  String login=in.usernameOrEmail()==null?"":in.usernameOrEmail().trim();
+  if(login.isBlank()||in.password()==null||in.password().isBlank())throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid username/email or password");
+  UserEntity u=users.findByUsernameOrEmail(login,login).orElse(null);
+  if(u==null||!u.active||!encoder.matches(in.password(),u.passwordHash))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid username/email or password");
+  return Map.of("username",u.username,"fullName",u.fullName,"role",u.role,"email",u.email);
+ }
+ public void changePassword(String username,PasswordChange in){
+  UserEntity u=users.findByUsername(username).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"User not found"));
+  if(in.currentPassword()==null||!encoder.matches(in.currentPassword(),u.passwordHash))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Current password is incorrect");
+  if(in.newPassword()==null||in.newPassword().length()<8)throw bad("New password must contain at least 8 characters");
+  if(encoder.matches(in.newPassword(),u.passwordHash))throw bad("Choose a password you have not used before");
+  u.passwordHash=encoder.encode(in.newPassword());
+  users.save(u);
+ }
+ public void requestPasswordReset(PasswordResetRequest in){
+  if(in==null||in.username()==null||in.username().isBlank())return;
+  users.findByUsername(in.username().trim()).filter(u->u.active).ifPresent(u->{
+   String code=String.format(Locale.ROOT,"%06d",secureRandom.nextInt(1_000_000));
+   resetCodes.put(u.id,new ResetCode(encoder.encode(code),Instant.now().plusSeconds(900),0));
+   System.out.println("\n[LOCAL DEVELOPMENT ONLY] Password reset code for "+u.email+": "+code+" (expires in 15 minutes)\n");
+  });
+ }
+ public void confirmPasswordReset(PasswordResetConfirm in){
+  if(in==null||in.username()==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Enter your username and reset code");
+  UserEntity u=users.findByUsername(in.username().trim()).filter(x->x.active).orElse(null);
+  ResetCode reset=u==null?null:resetCodes.get(u.id);
+  if(reset==null||Instant.now().isAfter(reset.expiresAt()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Reset code is invalid or expired. Request a new code.");
+  if(reset.attempts()>=5){resetCodes.remove(u.id);throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Too many incorrect codes. Request a new reset code.");}
+  if(in.code()==null||!encoder.matches(in.code().trim(),reset.hash())){
+   resetCodes.put(u.id,new ResetCode(reset.hash(),reset.expiresAt(),reset.attempts()+1));
+   throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Reset code is incorrect. Check the server console and try again.");
+  }
+  if(in.newPassword()==null||in.newPassword().length()<8)throw bad("New password must contain at least 8 characters");
+  if(encoder.matches(in.newPassword(),u.passwordHash))throw bad("Choose a password you have not used before");
+  u.passwordHash=encoder.encode(in.newPassword());users.save(u);resetCodes.remove(u.id);
+ }
  public UserEntity user(String name){return users.findByUsername(name).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"User not found"));}
  public List<Map<String,Object>> list(String actor){UserEntity u=user(actor);List<RequestEntity> rows=(u.role==UserRole.STUDENT||u.role==UserRole.STAFF)?requests.findByRequesterUsernameOrderByCreatedAtDesc(actor):u.role==UserRole.TECHNICIAN?requests.findByTechnicianUsernameOrderByCreatedAtDesc(actor):requests.findAllByOrderByCreatedAtDesc();return rows.stream().map(this::view).toList();}
  public Map<String,Object> create(CreateRequest in,String actor){if(in.title()==null||in.title().isBlank()||in.description()==null||in.description().isBlank()||in.category()==null||in.building()==null)throw bad("Title, description, category and building are required");RequestEntity r=new RequestEntity();r.requester=user(actor);r.title=in.title().trim();r.description=in.description().trim();r.category=in.category();r.building=in.building();r.room=in.room();r.priority=in.priority()==null?PriorityLevel.NORMAL:in.priority();r.requestNumber="REQ-"+UUID.randomUUID().toString().substring(0,8).toUpperCase();requests.save(r);history.save(new HistoryEntity(r,r.requester,r.status,"Request submitted"));return view(r);}

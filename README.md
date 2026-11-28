@@ -29,11 +29,14 @@ Seed development accounts (change these before deployment):
 
 Student/staff users can register at `POST /api/auth/register` with JSON fields `username`, `email`, `password` (8+ chars), `fullName`, and optional `role` (`STUDENT` or `STAFF`). Other roles cannot be self-registered.
 
+Forgot-password flow: use **Forgot password?** on the JavaFX sign-in tab, enter the account username, then enter the six-digit code and a new password. In local development the code is printed in the server terminal and expires after 15 minutes. For deployment, connect a verified email delivery service before exposing password reset to users; console codes are only for local development.
+
 ## Main API
 
 All endpoints except health and registration use HTTP Basic authentication. Send JSON with `Content-Type: application/json`.
 
 - `GET /api/auth/me`
+- `POST /api/auth/password-reset/request` `{ "username": "student1" }` and `POST /api/auth/password-reset/confirm` `{ "username": "student1", "code": "123456", "newPassword": "..." }`
 - `GET, POST /api/requests` (a requester sees only their requests; technician sees assigned work; supervisors/admin see all)
 - `GET /api/requests/{id}` and `GET /api/requests/{id}/history`
 - `POST /api/requests/{id}/review` `{ "approve": true, "reason": "" }` (supervisor/admin)

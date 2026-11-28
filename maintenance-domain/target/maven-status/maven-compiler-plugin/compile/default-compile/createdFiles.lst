@@ -1,0 +1,4 @@
+com\dbu\maintenance\domain\enums\RequestStatus.class
+com\dbu\maintenance\domain\enums\UserRole.class
+com\dbu\maintenance\domain\enums\PriorityLevel.class
+com\dbu\maintenance\domain\enums\VerificationStatus.class

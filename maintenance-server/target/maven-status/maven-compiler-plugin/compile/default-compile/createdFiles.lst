@@ -1,0 +1,12 @@
+com\dbu\maintenance\server\persistence\HistoryRepository.class
+com\dbu\maintenance\server\persistence\UserRepository.class
+com\dbu\maintenance\server\security\SecurityConfig.class
+com\dbu\maintenance\server\MaintenanceServerApplication.class
+com\dbu\maintenance\server\persistence\RequestEntity.class
+com\dbu\maintenance\server\persistence\UserEntity.class
+com\dbu\maintenance\server\persistence\HistoryEntity.class
+com\dbu\maintenance\server\config\SeedData.class
+com\dbu\maintenance\server\persistence\RequestRepository.class
+com\dbu\maintenance\server\service\MaintenanceService.class
+com\dbu\maintenance\server\service\MaintenanceService$1.class
+com\dbu\maintenance\server\controller\ApiController.class

@@ -1,0 +1,7 @@
+com\dbu\maintenance\application\dto\Requests$Assignment.class
+com\dbu\maintenance\application\dto\Requests$LoginUser.class
+com\dbu\maintenance\application\dto\Requests$Note.class
+com\dbu\maintenance\application\dto\Requests$RegisterUser.class
+com\dbu\maintenance\application\dto\Requests.class
+com\dbu\maintenance\application\dto\Requests$CreateRequest.class
+com\dbu\maintenance\application\dto\Requests$Decision.class

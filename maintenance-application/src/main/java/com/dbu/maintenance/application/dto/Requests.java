@@ -8,6 +8,9 @@ public final class Requests {
  public record PasswordResetRequest(String username) {}
  public record PasswordResetConfirm(String username,String code,String newPassword) {}
  public record CreateRequest(String title,String description,String category,String building,String room,PriorityLevel priority) {}
+ public record ReviewDecision(String action,String reason) {}
+ public record AdditionalInformation(String text) {}
+ public record DuplicateCheck(String title,String category,String building,String room) {}
  public record Assignment(Long technicianId,String instructions) {}
  public record Note(String text) {}
  public record Decision(boolean approve,String reason) {}

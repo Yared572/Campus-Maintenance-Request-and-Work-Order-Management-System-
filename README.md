@@ -1,6 +1,6 @@
 # Campus Maintenance Request and Work Order Management System
 
-Multi-module Java project based on the supplied development algorithm. It includes a Spring REST server, a JavaFX desktop client, role-based authentication, request review and assignment, technician workflow, supervisor verification, history and summary reporting.
+Multi-module Java project based on the supplied development algorithm. It includes a Spring REST server, a JavaFX desktop client, role-based authentication, photo-supported maintenance requests, duplicate detection, request review and information follow-up, technician workflow, supervisor verification, history and summary reporting.
 
 ## Requirements
 
@@ -10,14 +10,17 @@ Multi-module Java project based on the supplied development algorithm. It includ
 
 ## Run locally
 
-From the repository root:
+From the repository root, build the server and its dependent modules:
 
 ```powershell
-mvn clean install
-mvn -pl maintenance-server spring-boot:run
+mvn -pl maintenance-server -am -DskipTests package
+cd maintenance-server
+java -jar target/maintenance-server-1.0.0-exec.jar
 ```
 
-The server defaults to an embedded H2 file database at `maintenance-server/data/cmrwms`. It listens on `http://localhost:8080`. A health check is at `/api/health`. The JavaFX client can run in another terminal with `mvn -pl maintenance-presentation javafx:run`.
+The server defaults to an embedded H2 file database at `maintenance-server/data/cmrwms`. It listens on `http://localhost:8080`. A health check is at `/api/health`. Run the JavaFX client in a second terminal from the repository root with `mvn -pl maintenance-presentation javafx:run`. If the server uses another port, set `MAINTENANCE_SERVER_URL` in that terminal first (for example, `set MAINTENANCE_SERVER_URL=http://localhost:8081`). Run only one server at a time against the same H2 database file.
+
+The JavaFX dashboard puts role-filtered navigation on the right. Students and staff can submit requests with photos, check possible duplicates, track their own requests and reply to information requests. Supervisors and administrators can review requests, assign technicians, verify completed work and view reports. Technicians can view assigned work and update its workflow status. The server enforces these role restrictions on the API as well as in the dashboard menu.
 
 Seed development accounts (change these before deployment):
 
@@ -36,6 +39,10 @@ Forgot-password flow: use **Forgot password?** on the JavaFX sign-in tab, enter 
 All endpoints except health and registration use HTTP Basic authentication. Send JSON with `Content-Type: application/json`.
 
 - `GET /api/auth/me`
+- `POST /api/requests/duplicates` `{ "title": "Leaking sink", "category": "Plumbing", "building": "Library", "room": "12" }` (student/staff; matches open requests in the same building, room and category)
+- `POST /api/requests/{id}/photos` multipart field `files` (student/staff requester; up to 4 JPEG, PNG or GIF photos, 5 MB each); `GET /api/requests/{id}/photos` lists attachments and `/api/requests/{id}/photos/{photoId}` returns one photo
+- `POST /api/requests/{id}/review-decision` `{ "action": "APPROVE|REJECT|REQUEST_INFORMATION", "reason": "..." }` (supervisor/admin)
+- `POST /api/requests/{id}/information` `{ "text": "..." }` (requester reply when a supervisor asks for more information)
 - `POST /api/auth/password-reset/request` `{ "username": "student1" }` and `POST /api/auth/password-reset/confirm` `{ "username": "student1", "code": "123456", "newPassword": "..." }`
 - `GET, POST /api/requests` (a requester sees only their requests; technician sees assigned work; supervisors/admin see all)
 - `GET /api/requests/{id}` and `GET /api/requests/{id}/history`

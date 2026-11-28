@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MultipartFile;
 import java.time.Instant;
 import java.security.SecureRandom;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,11 +15,11 @@ import java.util.*;
 
 @Service @Transactional
 public class MaintenanceService {
- private final UserRepository users; private final RequestRepository requests; private final HistoryRepository history; private final PasswordEncoder encoder;
+ private final UserRepository users; private final RequestRepository requests; private final HistoryRepository history; private final RequestPhotoRepository photos; private final PasswordEncoder encoder;
  private final SecureRandom secureRandom=new SecureRandom();
  private final Map<Long,ResetCode> resetCodes=new ConcurrentHashMap<>();
  private record ResetCode(String hash,Instant expiresAt,int attempts) {}
- public MaintenanceService(UserRepository u,RequestRepository r,HistoryRepository h,PasswordEncoder e){users=u;requests=r;history=h;encoder=e;}
+ public MaintenanceService(UserRepository u,RequestRepository r,HistoryRepository h,RequestPhotoRepository p,PasswordEncoder e){users=u;requests=r;history=h;photos=p;encoder=e;}
  public Map<String,Object> register(RegisterUser in){
   String username=in.username()==null?"":in.username().trim();
   String email=in.email()==null?"":in.email().trim();
@@ -73,7 +74,31 @@ public class MaintenanceService {
  }
  public UserEntity user(String name){return users.findByUsername(name).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"User not found"));}
  public List<Map<String,Object>> list(String actor){UserEntity u=user(actor);List<RequestEntity> rows=(u.role==UserRole.STUDENT||u.role==UserRole.STAFF)?requests.findByRequesterUsernameOrderByCreatedAtDesc(actor):u.role==UserRole.TECHNICIAN?requests.findByTechnicianUsernameOrderByCreatedAtDesc(actor):requests.findAllByOrderByCreatedAtDesc();return rows.stream().map(this::view).toList();}
- public Map<String,Object> create(CreateRequest in,String actor){if(in.title()==null||in.title().isBlank()||in.description()==null||in.description().isBlank()||in.category()==null||in.building()==null)throw bad("Title, description, category and building are required");RequestEntity r=new RequestEntity();r.requester=user(actor);r.title=in.title().trim();r.description=in.description().trim();r.category=in.category();r.building=in.building();r.room=in.room();r.priority=in.priority()==null?PriorityLevel.NORMAL:in.priority();r.requestNumber="REQ-"+UUID.randomUUID().toString().substring(0,8).toUpperCase();requests.save(r);history.save(new HistoryEntity(r,r.requester,r.status,"Request submitted"));return view(r);}
+ public Map<String,Object> create(CreateRequest in,String actor){
+  UserEntity requester=user(actor);require(requester.role==UserRole.STUDENT||requester.role==UserRole.STAFF,"Only students and staff can submit maintenance requests");
+  if(in.title()==null||in.title().isBlank()||in.description()==null||in.description().isBlank()||in.category()==null||in.category().isBlank()||in.building()==null||in.building().isBlank())throw bad("Title, description, category and building are required");
+  if(in.title().length()>160||in.description().length()>4000)throw bad("Title is limited to 160 characters and description to 4000 characters");
+  RequestEntity r=new RequestEntity();r.requester=requester;r.title=in.title().trim();r.description=in.description().trim();r.category=in.category().trim();r.building=in.building().trim();r.room=in.room()==null?"":in.room().trim();r.priority=in.priority()==null?PriorityLevel.NORMAL:in.priority();r.requestNumber="REQ-"+UUID.randomUUID().toString().substring(0,8).toUpperCase();requests.save(r);history.save(new HistoryEntity(r,r.requester,r.status,"Request submitted"));return view(r);
+ }
+ public List<Map<String,Object>> duplicates(DuplicateCheck in,String actor){
+  UserEntity requester=user(actor);require(requester.role==UserRole.STUDENT||requester.role==UserRole.STAFF,"Duplicate checks are available to student and staff accounts");
+  if(in==null||in.title()==null||in.category()==null||in.building()==null)return List.of();
+  return requests.findAllByOrderByCreatedAtDesc().stream().filter(r->r.status!=RequestStatus.COMPLETED&&r.status!=RequestStatus.REJECTED)
+   .filter(r->r.building.equalsIgnoreCase(in.building().trim())&&r.category.equalsIgnoreCase(in.category().trim()))
+   .filter(r->Objects.equals(clean(r.room),clean(in.room())))
+   .filter(r->titleSimilarity(r.title,in.title())>=0.5)
+   .limit(5).map(r->Map.<String,Object>of("id",r.id,"requestNumber",r.requestNumber,"title",r.title,"building",r.building,"room",r.room==null?"":r.room,"status",r.status.name())).toList();
+ }
+ public List<Map<String,Object>> uploadPhotos(long id,String actor,List<MultipartFile> files){
+  RequestEntity r=req(id);requireRequester(r,actor);if(files==null||files.isEmpty())return List.of();if(files.size()>4)throw bad("You can attach up to 4 photos");
+  List<RequestPhotoEntity> saved=new ArrayList<>();
+  for(MultipartFile file:files){if(file.isEmpty())continue;if(file.getSize()>5L*1024*1024)throw bad("Each photo must be 5 MB or smaller");String type=file.getContentType()==null?"":file.getContentType().toLowerCase(Locale.ROOT);if(!Set.of("image/jpeg","image/png","image/gif").contains(type))throw bad("Photos must be JPEG, PNG or GIF images");try{String name=file.getOriginalFilename()==null?"photo":file.getOriginalFilename().replace('\\','_').replace('/','_').replace('\r','_').replace('\n','_');saved.add(photos.save(new RequestPhotoEntity(r,name,type,file.getBytes())));}catch(java.io.IOException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Could not read an uploaded photo");}}
+  if(!saved.isEmpty())history.save(new HistoryEntity(r,user(actor),r.status,"Uploaded "+saved.size()+" problem photo(s)"));return saved.stream().map(p->Map.<String,Object>of("id",p.id,"fileName",p.fileName,"contentType",p.contentType)).toList();
+ }
+ public List<Map<String,Object>> photoList(long id,String actor){RequestEntity r=req(id);authorizeRead(r,actor);return photos.findByRequestIdOrderByIdAsc(id).stream().map(p->Map.<String,Object>of("id",p.id,"fileName",p.fileName,"contentType",p.contentType)).toList();}
+ public RequestPhotoEntity photo(long id,long photoId,String actor){RequestEntity r=req(id);authorizeRead(r,actor);return photos.findById(photoId).filter(p->p.request.id.equals(id)).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Photo not found"));}
+ public Map<String,Object> reviewDecision(long id,String actor,ReviewDecision d){RequestEntity r=req(id);require(r.status==RequestStatus.PENDING,"Only pending requests can be reviewed");String action=d.action()==null?"":d.action().trim().toUpperCase(Locale.ROOT);String reason=d.reason()==null?"":d.reason().trim();switch(action){case "APPROVE"->{r.status=RequestStatus.APPROVED;r.reviewNote="";}case "REJECT"->{r.status=RequestStatus.REJECTED;r.rejectionReason=required(reason,"Enter a reason for rejection");r.reviewNote=reason;}case "REQUEST_INFORMATION"->{r.status=RequestStatus.NEEDS_INFORMATION;r.reviewNote=required(reason,"Tell the requester what information is needed");}default->throw bad("Choose approve, reject or request information");}return record(r,actor,action+(reason.isBlank()?"":" : "+reason));}
+ public Map<String,Object> submitInformation(long id,String actor,AdditionalInformation info){RequestEntity r=req(id);requireRequester(r,actor);require(r.status==RequestStatus.NEEDS_INFORMATION,"This request is not waiting for additional information");String text=required(info==null?null:info.text(),"Enter the requested information");r.status=RequestStatus.PENDING;r.reviewNote="";return record(r,actor,"Additional information submitted: "+text);}
  public Map<String,Object> get(long id,String actor){RequestEntity r=req(id);authorizeRead(r,actor);return view(r);}
  public Map<String,Object> approve(long id,String actor,boolean approve,String reason){RequestEntity r=req(id);require(r.status==RequestStatus.PENDING,"Only pending requests can be reviewed");r.status=approve?RequestStatus.APPROVED:RequestStatus.REJECTED;r.rejectionReason=approve?null:required(reason,"A rejection reason is required");return record(r,actor,approve?"Approved": "Rejected: "+reason);}
  public Map<String,Object> assign(long id,String actor,Assignment in){RequestEntity r=req(id);require(r.status==RequestStatus.APPROVED||r.status==RequestStatus.REOPENED,"Request must be approved or reopened before assignment");UserEntity t=users.findById(in.technicianId()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Technician not found"));require(t.role==UserRole.TECHNICIAN&&t.active,"Selected user is not an active technician");r.technician=t;r.instructions=in.instructions();r.status=RequestStatus.ASSIGNED;return record(r,actor,"Assigned to "+t.username);}
@@ -85,9 +110,12 @@ public class MaintenanceService {
  private Map<String,Object> record(RequestEntity r,String actor,String note){r.updatedAt=Instant.now();requests.save(r);history.save(new HistoryEntity(r,user(actor),r.status,note));return view(r);}
  private RequestEntity req(long id){return requests.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Request not found"));}
  private void authorizeRead(RequestEntity r,String actor){UserEntity u=user(actor);if((u.role==UserRole.STUDENT||u.role==UserRole.STAFF)&&!Objects.equals(r.requester.id,u.id))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"You can only view your own requests");if(u.role==UserRole.TECHNICIAN&&!Objects.equals(r.technician==null?null:r.technician.id,u.id))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Request is not assigned to you");}
- private Map<String,Object> view(RequestEntity r){return new LinkedHashMap<>(Map.ofEntries(Map.entry("id",r.id),Map.entry("requestNumber",r.requestNumber),Map.entry("title",r.title),Map.entry("description",r.description),Map.entry("category",r.category),Map.entry("building",r.building),Map.entry("room",r.room==null?"":r.room),Map.entry("priority",r.priority),Map.entry("status",r.status),Map.entry("requester",r.requester.username),Map.entry("technician",r.technician==null?"":r.technician.username),Map.entry("instructions",r.instructions==null?"":r.instructions),Map.entry("createdAt",r.createdAt),Map.entry("updatedAt",r.updatedAt)));}
+ private Map<String,Object> view(RequestEntity r){return new LinkedHashMap<>(Map.ofEntries(Map.entry("id",r.id),Map.entry("requestNumber",r.requestNumber),Map.entry("title",r.title),Map.entry("description",r.description),Map.entry("category",r.category),Map.entry("building",r.building),Map.entry("room",r.room==null?"":r.room),Map.entry("priority",r.priority),Map.entry("status",r.status),Map.entry("requester",r.requester.username),Map.entry("technician",r.technician==null?"":r.technician.username),Map.entry("instructions",r.instructions==null?"":r.instructions),Map.entry("reviewNote",r.reviewNote==null?"":r.reviewNote),Map.entry("rejectionReason",r.rejectionReason==null?"":r.rejectionReason),Map.entry("createdAt",r.createdAt),Map.entry("updatedAt",r.updatedAt)));}
  private Map<String,Object> userView(UserEntity u){return Map.of("id",u.id,"username",u.username,"email",u.email,"fullName",u.fullName,"role",u.role);}
  private String required(String x,String m){if(x==null||x.isBlank())throw bad(m);return x;}
+ private String clean(String s){return s==null?"":s.trim().toLowerCase(Locale.ROOT);}
+ private double titleSimilarity(String first,String second){Set<String>a=new HashSet<>(Arrays.asList(clean(first).replaceAll("[^a-z0-9 ]"," ").split("\\s+")));Set<String>b=new HashSet<>(Arrays.asList(clean(second).replaceAll("[^a-z0-9 ]"," ").split("\\s+")));a.removeIf(String::isBlank);b.removeIf(String::isBlank);if(a.isEmpty()||b.isEmpty())return 0;Set<String>both=new HashSet<>(a);both.retainAll(b);Set<String>either=new HashSet<>(a);either.addAll(b);return (double)both.size()/either.size();}
+ private void requireRequester(RequestEntity r,String actor){UserEntity u=user(actor);require((u.role==UserRole.STUDENT||u.role==UserRole.STAFF)&&Objects.equals(r.requester.id,u.id),"You can only update your own maintenance requests");}
  private void require(boolean ok,String m){if(!ok)throw bad(m);}
  private ResponseStatusException bad(String m){return new ResponseStatusException(HttpStatus.BAD_REQUEST,m);}
 }

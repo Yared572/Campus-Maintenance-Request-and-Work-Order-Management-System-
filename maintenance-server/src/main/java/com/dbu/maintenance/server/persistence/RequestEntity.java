@@ -17,6 +17,7 @@ public class RequestEntity {
  @ManyToOne public UserEntity technician;
  @Column(length=2000) public String instructions;
  @Column(length=2000) public String rejectionReason;
+ @Column(length=2000) public String reviewNote;
  public Instant createdAt=Instant.now(); public Instant updatedAt=Instant.now();
  public RequestEntity(){}
 }

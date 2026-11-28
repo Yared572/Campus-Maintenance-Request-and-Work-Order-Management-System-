@@ -6,6 +6,8 @@ import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.*;
 import java.util.*;
 
 @RestController
@@ -67,41 +69,77 @@ public class ApiController {
     }
 
     @PostMapping("/requests")
+    @PreAuthorize("hasAnyRole('STUDENT','STAFF')")
     public Map<String, Object> create(@RequestBody CreateRequest r, Authentication a) {
         return service.create(r, a.getName());
     }
 
+    @PostMapping("/requests/duplicates")
+    @PreAuthorize("hasAnyRole('STUDENT','STAFF')")
+    public List<Map<String, Object>> duplicates(@RequestBody DuplicateCheck r, Authentication a) {
+        return service.duplicates(r, a.getName());
+    }
+
+    @PostMapping(value = "/requests/{id}/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('STUDENT','STAFF')")
+    public List<Map<String, Object>> uploadPhotos(@PathVariable("id") long id, @RequestParam("files") List<MultipartFile> files, Authentication a) {
+        return service.uploadPhotos(id, a.getName(), files);
+    }
+
+    @GetMapping("/requests/{id}/photos")
+    public List<Map<String, Object>> photos(@PathVariable("id") long id, Authentication a) {
+        return service.photoList(id, a.getName());
+    }
+
+    @GetMapping("/requests/{id}/photos/{photoId}")
+    public ResponseEntity<byte[]> photo(@PathVariable("id") long id, @PathVariable("photoId") long photoId, Authentication a) {
+        var photo = service.photo(id, photoId, a.getName());
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(photo.contentType)).body(photo.data);
+    }
+
     @GetMapping("/requests/{id}")
-    public Map<String, Object> get(@PathVariable long id, Authentication a) {
+    public Map<String, Object> get(@PathVariable("id") long id, Authentication a) {
         return service.get(id, a.getName());
     }
 
     @GetMapping("/requests/{id}/history")
-    public List<Map<String, Object>> history(@PathVariable long id, Authentication a) {
+    public List<Map<String, Object>> history(@PathVariable("id") long id, Authentication a) {
         return service.history(id, a.getName());
     }
 
     @PostMapping("/requests/{id}/review")
     @PreAuthorize("hasAnyRole('SUPERVISOR','ADMIN')")
-    public Map<String, Object> review(@PathVariable long id, @RequestBody Decision d, Authentication a) {
+    public Map<String, Object> review(@PathVariable("id") long id, @RequestBody Decision d, Authentication a) {
         return service.approve(id, a.getName(), d.approve(), d.reason());
+    }
+
+    @PostMapping("/requests/{id}/review-decision")
+    @PreAuthorize("hasAnyRole('SUPERVISOR','ADMIN')")
+    public Map<String, Object> reviewDecision(@PathVariable("id") long id, @RequestBody ReviewDecision d, Authentication a) {
+        return service.reviewDecision(id, a.getName(), d);
+    }
+
+    @PostMapping("/requests/{id}/information")
+    @PreAuthorize("hasAnyRole('STUDENT','STAFF')")
+    public Map<String, Object> submitInformation(@PathVariable("id") long id, @RequestBody AdditionalInformation info, Authentication a) {
+        return service.submitInformation(id, a.getName(), info);
     }
 
     @PostMapping("/requests/{id}/assign")
     @PreAuthorize("hasAnyRole('SUPERVISOR','ADMIN')")
-    public Map<String, Object> assign(@PathVariable long id, @RequestBody Assignment d, Authentication a) {
+    public Map<String, Object> assign(@PathVariable("id") long id, @RequestBody Assignment d, Authentication a) {
         return service.assign(id, a.getName(), d);
     }
 
     @PostMapping("/requests/{id}/progress")
-    public Map<String, Object> progress(@PathVariable long id, @RequestParam String action,
+    public Map<String, Object> progress(@PathVariable("id") long id, @RequestParam("action") String action,
             @RequestBody(required = false) Note n, Authentication a) {
         return service.progress(id, a.getName(), action, n == null ? null : n.text());
     }
 
     @PostMapping("/requests/{id}/verify")
     @PreAuthorize("hasAnyRole('SUPERVISOR','ADMIN')")
-    public Map<String, Object> verify(@PathVariable long id, @RequestBody Decision d, Authentication a) {
+    public Map<String, Object> verify(@PathVariable("id") long id, @RequestBody Decision d, Authentication a) {
         return service.verify(id, a.getName(), d);
     }
 

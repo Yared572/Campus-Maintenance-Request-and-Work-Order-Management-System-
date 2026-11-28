@@ -4,6 +4,8 @@ D:\Campus Maintenance Request and Work Order Management System\maintenance-serve
 D:\Campus Maintenance Request and Work Order Management System\maintenance-server\src\main\java\com\dbu\maintenance\server\persistence\HistoryEntity.java
 D:\Campus Maintenance Request and Work Order Management System\maintenance-server\src\main\java\com\dbu\maintenance\server\persistence\HistoryRepository.java
 D:\Campus Maintenance Request and Work Order Management System\maintenance-server\src\main\java\com\dbu\maintenance\server\persistence\RequestEntity.java
+D:\Campus Maintenance Request and Work Order Management System\maintenance-server\src\main\java\com\dbu\maintenance\server\persistence\RequestPhotoEntity.java
+D:\Campus Maintenance Request and Work Order Management System\maintenance-server\src\main\java\com\dbu\maintenance\server\persistence\RequestPhotoRepository.java
 D:\Campus Maintenance Request and Work Order Management System\maintenance-server\src\main\java\com\dbu\maintenance\server\persistence\RequestRepository.java
 D:\Campus Maintenance Request and Work Order Management System\maintenance-server\src\main\java\com\dbu\maintenance\server\persistence\UserEntity.java
 D:\Campus Maintenance Request and Work Order Management System\maintenance-server\src\main\java\com\dbu\maintenance\server\persistence\UserRepository.java

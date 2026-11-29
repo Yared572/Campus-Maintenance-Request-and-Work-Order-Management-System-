@@ -121,6 +121,7 @@ public class MainApp extends Application {
                                 .thenAccept(p -> javafx.application.Platform.runLater(() -> {
                                     if (isSuccess(p)) {
                                         loginPassword.clear();
+                                        user = String.valueOf(jsonObject(p).getOrDefault("username", user));
                                         showRoleDashboard(shell, API_BASE, p);
                                     } else {
                                         user = null;
@@ -378,19 +379,31 @@ public class MainApp extends Application {
         addMenu(menu, "Overview", () -> showRequestList(content, base, role, true));
         if (role.equals("STUDENT") || role.equals("STAFF")) {
             addMenu(menu, "New request", () -> showNewRequest(content, base));
-            addMenu(menu, "My requests", () -> showRequestList(content, base, role, false));
-        } else if (role.equals("SUPERVISOR") || role.equals("ADMIN")) {
+            addMenu(menu, "All requests", () -> showRequestList(content, base, role, false));
+        } else if (role.equals("ADMIN")) {
+            addMenu(menu, "New request", () -> showNewRequest(content, base));
+            addMenu(menu, "Review queue", () -> showReviewQueue(content, base));
+            addMenu(menu, "All requests", () -> showRequestList(content, base, role, false));
+            addMenu(menu, "Assign technician", () -> showAssignment(content, base));
+            addMenu(menu, "Verify completed work", () -> showVerificationQueue(content, base));
+            addMenu(menu, "Summary reports", () -> showReport(content, base));
+            addMenu(menu, "Technician roster", () -> showTechnicianRoster(content, base));
+            addMenu(menu, "Add technician", () -> showCreateTechnician(content, base));
+        } else if (role.equals("SUPERVISOR")) {
             addMenu(menu, "Review queue", () -> showReviewQueue(content, base));
             addMenu(menu, "All requests", () -> showRequestList(content, base, role, false));
             addMenu(menu, "Assign technician", () -> showAssignment(content, base));
             addMenu(menu, "Verify completed work", () -> showVerificationQueue(content, base));
             addMenu(menu, "Summary reports", () -> showReport(content, base));
         } else if (role.equals("TECHNICIAN")) {
-            addMenu(menu, "Assigned work", () -> showRequestList(content, base, role, false));
+            addMenu(menu, "Assigned work", () -> showRequestList(content, base, role, false, true));
+            addMenu(menu, "All requests", () -> showRequestList(content, base, role, false));
         }
+        addMenu(menu, "Notifications", () -> showNotifications(content, base));
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
         menu.getChildren().add(spacer);
+        addMenu(menu, "Change password", () -> changePassword(base));
         addMenu(menu, "Sign out", () -> {
             user = null;
             pass = null;
@@ -405,7 +418,52 @@ public class MainApp extends Application {
         layout.setLeft(menu);
         box.setAlignment(Pos.TOP_LEFT);
         box.getChildren().setAll(layout);
-        showRequestList(content, base, role, true);
+        if (role.equals("TECHNICIAN")) showRequestList(content, base, role, false, true);
+        else showRequestList(content, base, role, true);
+    }
+
+    private void changePassword(String base) {
+        PasswordField current = new PasswordField();
+        PasswordField next = new PasswordField();
+        PasswordField confirm = new PasswordField();
+        current.setPromptText("Current password");
+        next.setPromptText("New password (8+ characters)");
+        confirm.setPromptText("Confirm new password");
+        GridPane fields = new GridPane();
+        fields.setHgap(10);
+        fields.setVgap(10);
+        fields.addRow(0, new Label("Current password"), current);
+        fields.addRow(1, new Label("New password"), next);
+        fields.addRow(2, new Label("Confirm password"), confirm);
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Change password");
+        dialog.setHeaderText("Update your account password");
+        dialog.getDialogPane().setContent(fields);
+        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+        dialog.showAndWait().filter(result -> result == ButtonType.OK).ifPresent(result -> {
+            if (current.getText().isBlank() || next.getText().isBlank() || confirm.getText().isBlank()) {
+                setStatus("Complete all password fields.", false);
+                return;
+            }
+            if (next.getText().length() < 8) {
+                setStatus("New password must contain at least 8 characters.", false);
+                return;
+            }
+            if (!next.getText().equals(confirm.getText())) {
+                setStatus("The new passwords do not match.", false);
+                return;
+            }
+            String newPassword = next.getText();
+            String body = jsonString(Map.of("currentPassword", current.getText(), "newPassword", newPassword));
+            post(base, "/api/auth/password", body).thenAccept(response -> javafx.application.Platform.runLater(() -> {
+                if (isFailure(response)) {
+                    setStatus(errorText(response), false);
+                } else {
+                    pass = newPassword;
+                    setStatus("Password changed successfully.", true);
+                }
+            }));
+        });
     }
 
     private void addMenu(VBox menu, String name, Runnable action) {
@@ -413,6 +471,9 @@ public class MainApp extends Application {
         item.setMaxWidth(Double.MAX_VALUE);
         item.setAlignment(Pos.CENTER_LEFT);
         item.setStyle("-fx-background-color: transparent; -fx-text-fill: #f8fafc; -fx-font-size: 13px; -fx-padding: 11 12 11 12; -fx-background-radius: 7;");
+        item.setEffect(new DropShadow(7, Color.rgb(0, 0, 0, 0.18)));
+        item.setOnMouseEntered(e -> item.setStyle("-fx-background-color: #263755; -fx-text-fill: white; -fx-font-size: 13px; -fx-padding: 11 12 11 12; -fx-background-radius: 7;"));
+        item.setOnMouseExited(e -> item.setStyle("-fx-background-color: transparent; -fx-text-fill: #f8fafc; -fx-font-size: 13px; -fx-padding: 11 12 11 12; -fx-background-radius: 7;"));
         item.setOnAction(e -> action.run());
         menu.getChildren().add(item);
     }
@@ -435,29 +496,38 @@ public class MainApp extends Application {
     }
 
     private void showRequestList(StackPane content, String base, String role, boolean overview) {
-        String heading = overview ? "Overview" : role.equals("TECHNICIAN") ? "Assigned work"
-                : role.equals("SUPERVISOR") || role.equals("ADMIN") ? "All maintenance requests" : "My requests";
+        showRequestList(content, base, role, overview, false);
+    }
+
+    private void showRequestList(StackPane content, String base, String role, boolean overview, boolean assignedOnly) {
+        String heading = overview ? "Overview" : assignedOnly ? "Assigned work" : "All maintenance requests";
         Label title = new Label(heading);
         title.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #14213d;");
         Label hint = new Label("Select a request to view its history, status and available actions.");
         TableView<Map<String, Object>> table = requestTable();
         Button refresh = new Button("Refresh");
-        refresh.setOnAction(e -> loadRequests(base, role, table));
+        refresh.setOnAction(e -> loadRequests(base, role, table, assignedOnly));
         HBox actions = new HBox(8);
+        Button details = new Button("View problem details");
+        details.setOnAction(e -> withSelected(table, this::showRequestDetails));
         Button history = new Button("View history");
         history.setOnAction(e -> withSelected(table, row -> showHistory(base, row)));
-        actions.getChildren().addAll(history);
-        if (role.equals("STUDENT") || role.equals("STAFF")) {
+        actions.getChildren().addAll(details, history);
+        {
             Button photos = new Button("View photos");
             photos.setOnAction(e -> withSelected(table, row -> showPhotos(base, row)));
-            Button moreInfo = new Button("Submit requested information");
-            moreInfo.setOnAction(e -> withSelected(table, row -> submitRequestedInfo(base, row, table, role)));
-            actions.getChildren().addAll(photos, moreInfo);
-        } else if (role.equals("TECHNICIAN")) {
-            ComboBox<String> action = new ComboBox<>(FXCollections.observableArrayList("ACCEPT", "START", "HOLD", "RESUME", "SUBMIT"));
+            actions.getChildren().add(photos);
+            if (role.equals("STUDENT") || role.equals("STAFF") || role.equals("ADMIN")) {
+                Button moreInfo = new Button("Submit requested information");
+                moreInfo.setOnAction(e -> withSelected(table, row -> submitRequestedInfo(base, row, table, role)));
+                actions.getChildren().add(moreInfo);
+            }
+        }
+        if (role.equals("ADMIN") || role.equals("TECHNICIAN") && assignedOnly) {
+            ComboBox<String> action = new ComboBox<>(FXCollections.observableArrayList("ACCEPT", "REJECT", "START", "HOLD", "RESUME", "SUBMIT"));
             action.setValue("ACCEPT");
             TextField note = new TextField();
-            note.setPromptText("Work note (required for HOLD)");
+            note.setPromptText("Reason required for REJECT or HOLD");
             Button apply = new Button("Update work status");
             apply.setOnAction(e -> withSelected(table, row -> {
                 String id = String.valueOf(row.get("id"));
@@ -465,7 +535,7 @@ public class MainApp extends Application {
                 post(base, "/api/requests/" + id + "/progress?action=" + action.getValue(), body)
                         .thenAccept(r -> javafx.application.Platform.runLater(() -> {
                             setStatus(responseText(r), !isFailure(r));
-                            if (!isFailure(r)) loadRequests(base, role, table);
+                            if (!isFailure(r)) loadRequests(base, role, table, assignedOnly);
                         }));
             }));
             actions.getChildren().addAll(action, note, apply);
@@ -473,7 +543,7 @@ public class MainApp extends Application {
         VBox page = new VBox(10, title, hint, refresh, table, actions);
         VBox.setVgrow(table, Priority.ALWAYS);
         setDashboardContent(content, page);
-        loadRequests(base, role, table);
+        loadRequests(base, role, table, assignedOnly);
     }
 
     private TableView<Map<String, Object>> requestTable() {
@@ -481,6 +551,8 @@ public class MainApp extends Application {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         addColumn(table, "Request #", "requestNumber");
         addColumn(table, "Title", "title");
+        addColumn(table, "Requester", "requester");
+        addColumn(table, "User ID", "requesterId");
         addColumn(table, "Building", "building");
         addColumn(table, "Room", "room");
         addColumn(table, "Category", "category");
@@ -495,9 +567,14 @@ public class MainApp extends Application {
     }
 
     private void loadRequests(String base, String role, TableView<Map<String, Object>> table) {
+        loadRequests(base, role, table, false);
+    }
+
+    private void loadRequests(String base, String role, TableView<Map<String, Object>> table, boolean assignedOnly) {
         get(base, "/api/requests").thenAccept(response -> javafx.application.Platform.runLater(() -> {
             if (isFailure(response)) { setStatus(errorText(response), false); return; }
             List<Map<String, Object>> rows = jsonList(response);
+            if (assignedOnly) rows = rows.stream().filter(row -> user.equalsIgnoreCase(String.valueOf(row.get("technician")))).toList();
             table.setItems(FXCollections.observableArrayList(rows));
             setStatus("Loaded " + rows.size() + " request(s).", true);
         }));
@@ -602,7 +679,8 @@ public class MainApp extends Application {
         TableView<Map<String, Object>> table = requestTable();
         ComboBox<Map<String, Object>> technician = new ComboBox<>(); technician.setPromptText("Select technician"); technician.setMaxWidth(300);
         technician.setButtonCell(new ListCell<>() { @Override protected void updateItem(Map<String,Object> value, boolean empty) { super.updateItem(value, empty); setText(empty || value == null ? "Select technician" : String.valueOf(value.get("username"))); } });
-        technician.setCellFactory(list -> new ListCell<>() { @Override protected void updateItem(Map<String,Object> value, boolean empty) { super.updateItem(value, empty); setText(empty || value == null ? null : value.get("username") + " — " + value.get("fullName")); } });
+        technician.setCellFactory(list -> new ListCell<>() { @Override protected void updateItem(Map<String,Object> value, boolean empty) { super.updateItem(value, empty); setText(empty || value == null ? null : value.get("username") + " - " + value.get("fullName") + " | " + value.get("skills") + " | " + value.get("availability") + " | active jobs: " + value.get("activeWorkload")); } });
+        table.getSelectionModel().selectedItemProperty().addListener((obs, previous, selected) -> filterTechniciansForRequest(selected, technician));
         TextField instructions = new TextField(); instructions.setPromptText("Work instructions");
         Button assign = new Button("Assign selected request");
         assign.setOnAction(e -> withSelected(table, row -> {
@@ -611,7 +689,7 @@ public class MainApp extends Application {
             Map<String,Object> body = Map.of("technicianId", longNumber(String.valueOf(selected.get("id"))), "instructions", instructions.getText().trim());
             post(base, "/api/requests/" + row.get("id") + "/assign", jsonString(body)).thenAccept(response -> javafx.application.Platform.runLater(() -> {
                 if (isFailure(response)) setStatus(errorText(response), false);
-                else { setStatus("Request assigned to " + selected.get("username") + ".", true); loadAssignable(base, table); }
+                else { setStatus("Request assigned to " + selected.get("username") + ". A notification was sent to the technician.", true); loadAssignable(base, table); loadTechnicians(base, technician); }
             }));
         }));
         Button refresh = new Button("Refresh"); refresh.setOnAction(e -> { loadAssignable(base, table); loadTechnicians(base, technician); });
@@ -630,8 +708,123 @@ public class MainApp extends Application {
     private void loadTechnicians(String base, ComboBox<Map<String, Object>> control) {
         get(base, "/api/technicians").thenAccept(response -> javafx.application.Platform.runLater(() -> {
             if (isFailure(response)) { setStatus(errorText(response), false); return; }
-            control.setItems(FXCollections.observableArrayList(jsonList(response)));
+            List<Map<String,Object>> free = jsonList(response).stream().filter(t -> Boolean.TRUE.equals(t.get("availableForAssignment"))).toList();
+            control.setUserData(free);
+            filterTechniciansForRequest(null, control);
+            if (free.isEmpty()) setStatus("No free technicians are available. Check their skills and current assignments.", false);
         }));
+    }
+
+    @SuppressWarnings("unchecked")
+    private void filterTechniciansForRequest(Map<String,Object> request, ComboBox<Map<String,Object>> control) {
+        Object cached = control.getUserData();
+        List<Map<String,Object>> free = cached instanceof List<?> values ? (List<Map<String,Object>>) values : List.of();
+        if (request == null) { control.setItems(FXCollections.observableArrayList(free)); return; }
+        String category = String.valueOf(request.get("category"));
+        List<Map<String,Object>> qualified = free.stream().filter(t -> {
+            Object skills = t.get("skills");
+            if (!(skills instanceof Collection<?> values)) return false;
+            return values.stream().map(String::valueOf).anyMatch(skill -> "general".equals(skillKey(skill)) || skillKey(skill).equals(skillKey(category)));
+        }).toList();
+        control.setValue(null);
+        control.setItems(FXCollections.observableArrayList(qualified));
+        if (qualified.isEmpty()) setStatus("No free technician has a skill matching " + category + ".", false);
+    }
+
+    private String skillKey(String value) {
+        String skill = value == null ? "" : value.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
+        if (skill.contains("electric")) return "electrical";
+        if (skill.contains("plumb") || skill.contains("water") || skill.contains("pipe")) return "plumbing";
+        if (skill.contains("carpent") || skill.contains("wood")) return "carpentry";
+        if (skill.contains("hvac") || skill.contains("heating") || skill.contains("cooling") || skill.equals("ac")) return "hvac";
+        if (skill.equals("it") || skill.startsWith("it") || skill.contains("computer") || skill.contains("network")) return "it";
+        return skill;
+    }
+
+    private void showCreateTechnician(StackPane content, String base) {
+        Label title = new Label("Add technician account");
+        title.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #14213d;");
+        TextField fullName = new TextField(); fullName.setPromptText("Technician full name");
+        TextField username = new TextField(); username.setPromptText("Username used to sign in");
+        TextField email = new TextField(); email.setPromptText("Email address");
+        PasswordField password = new PasswordField(); password.setPromptText("Temporary password (8+ characters)");
+        ComboBox<String> skillChoice = new ComboBox<>(FXCollections.observableArrayList("Electrical / Electrician", "Plumbing / Water work", "HVAC / Air conditioning", "Carpentry", "IT / Network", "Cleaning", "Structural", "General", "Other"));
+        skillChoice.setPromptText("Select a trade skill"); skillChoice.setMaxWidth(Double.MAX_VALUE);
+        TextField otherSkill = new TextField(); otherSkill.setPromptText("Enter another trade skill"); otherSkill.setVisible(false); otherSkill.setManaged(false);
+        skillChoice.valueProperty().addListener((obs, old, selected) -> { boolean other = "Other".equals(selected); otherSkill.setVisible(other); otherSkill.setManaged(other); });
+        var selectedSkills = FXCollections.<String>observableArrayList();
+        ListView<String> skillList = new ListView<>(selectedSkills); skillList.setPrefHeight(90);
+        Button addSkill = new Button("Add selected skill");
+        addSkill.setOnAction(e -> {
+            String selected = skillChoice.getValue();
+            String value = "Other".equals(selected) ? otherSkill.getText().trim() : selected;
+            if (value == null || value.isBlank()) { setStatus("Select or enter a technician skill first.", false); return; }
+            if (!selectedSkills.contains(value)) selectedSkills.add(value);
+            otherSkill.clear();
+        });
+        Button removeSkill = new Button("Remove selected skill");
+        removeSkill.setOnAction(e -> { String selected = skillList.getSelectionModel().getSelectedItem(); if (selected != null) selectedSkills.remove(selected); });
+        Label help = new Label("The technician signs in with this username and initial password. Assignment is limited to matching skills."); help.setWrapText(true);
+        Button create = new Button("Create technician");
+        create.setOnAction(e -> {
+            if (fullName.getText().isBlank() || username.getText().isBlank() || email.getText().isBlank() || password.getText().length() < 8 || selectedSkills.isEmpty()) {
+                setStatus("Complete every field and use a password with at least 8 characters.", false); return;
+            }
+            Map<String,Object> body = Map.of("fullName", fullName.getText().trim(), "username", username.getText().trim(), "email", email.getText().trim(), "password", password.getText(), "skills", List.copyOf(selectedSkills));
+            post(base, "/api/admin/technicians", jsonString(body)).thenAccept(response -> javafx.application.Platform.runLater(() -> {
+                if (isFailure(response)) { setStatus(errorText(response), false); return; }
+                password.clear(); setStatus("Technician account created. Share the username and temporary password with the technician.", true);
+            }));
+        });
+        VBox form = new VBox(10, title, new Label("Full name"), fullName, new Label("Username"), username, new Label("Email"), email, new Label("Initial password"), password, new Label("Choose technician skill"), skillChoice, otherSkill, addSkill, skillList, removeSkill, help, create);
+        form.setPadding(new Insets(22)); form.setMaxWidth(680); setDashboardContent(content, new ScrollPane(form));
+    }
+
+    private void showTechnicianRoster(StackPane content, String base) {
+        Label title = new Label("Technician roster and availability"); title.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #14213d;");
+        TableView<Map<String,Object>> table = new TableView<>(); table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        addColumn(table, "Username", "username"); addColumn(table, "Name", "fullName"); addColumn(table, "Skills", "skills");
+        addColumn(table, "Availability", "availability"); addColumn(table, "Active jobs", "activeWorkload"); addColumn(table, "Free for work", "availableForAssignment");
+        Button refresh = new Button("Refresh roster");
+        refresh.setOnAction(e -> get(base, "/api/technicians").thenAccept(response -> javafx.application.Platform.runLater(() -> {
+            if (isFailure(response)) { setStatus(errorText(response), false); return; }
+            List<Map<String,Object>> technicians = jsonList(response); table.setItems(FXCollections.observableArrayList(technicians));
+            setStatus(technicians.size() + " technician account(s). Availability is calculated from current assignments.", true);
+        })));
+        Button resetPassword = new Button("Reset selected technician password");
+        resetPassword.setOnAction(e -> withSelected(table, row -> {
+            PasswordField password = new PasswordField(); password.setPromptText("New password (8+ characters)");
+            Dialog<ButtonType> dialog = new Dialog<>(); dialog.setTitle("Reset technician password"); dialog.setHeaderText("Set a new sign-in password for " + row.get("username"));
+            dialog.getDialogPane().setContent(password); dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+            dialog.showAndWait().filter(result -> result == ButtonType.OK).ifPresent(result -> {
+                if (password.getText().length() < 8) { setStatus("Password must contain at least 8 characters.", false); return; }
+                post(base, "/api/admin/technicians/" + row.get("id") + "/password", jsonString(Map.of("newPassword", password.getText()))).thenAccept(response -> javafx.application.Platform.runLater(() -> setStatus(isFailure(response) ? errorText(response) : "Technician password reset. Share the new password securely.", !isFailure(response))));
+            });
+        }));
+        VBox page = new VBox(10, title, new Label("A technician with an active assignment is not offered another job."), new HBox(8, refresh, resetPassword), table);
+        VBox.setVgrow(table, Priority.ALWAYS); setDashboardContent(content, page); refresh.fire();
+    }
+
+    private void showNotifications(StackPane content, String base) {
+        Label title = new Label("Notifications"); title.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #14213d;");
+        TableView<Map<String,Object>> table = new TableView<>(); table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        addColumn(table, "Request", "requestNumber"); addColumn(table, "Notification", "title"); addColumn(table, "Message", "message"); addColumn(table, "Created", "createdAt"); addColumn(table, "Read", "read");
+        Runnable reload = () -> get(base, "/api/notifications").thenAccept(response -> javafx.application.Platform.runLater(() -> {
+            if (isFailure(response)) { setStatus(errorText(response), false); return; }
+            List<Map<String,Object>> rows = jsonList(response); table.setItems(FXCollections.observableArrayList(rows));
+            long unread = rows.stream().filter(n -> Boolean.FALSE.equals(n.get("read"))).count(); setStatus(unread + " unread notification(s).", true);
+        }));
+        Button refresh = new Button("Refresh"); refresh.setOnAction(e -> reload.run());
+        Button markRead = new Button("Mark selected as read");
+        markRead.setOnAction(e -> withSelected(table, row -> post(base, "/api/notifications/" + row.get("id") + "/read", "{}").thenAccept(response -> javafx.application.Platform.runLater(() -> { setStatus(isFailure(response) ? errorText(response) : "Notification marked as read.", !isFailure(response)); reload.run(); }))));
+        Button openRequest = new Button("Open related request");
+        openRequest.setOnAction(e -> withSelected(table, row -> {
+            long id = longNumber(String.valueOf(row.get("requestId")));
+            if (id <= 0) { setStatus("This notification has no related request.", false); return; }
+            get(base, "/api/requests/" + id).thenAccept(response -> javafx.application.Platform.runLater(() -> { if (isFailure(response)) setStatus(errorText(response), false); else showRequestDetails(jsonObject(response)); }));
+        }));
+        VBox page = new VBox(10, title, refresh, table, new HBox(8, markRead, openRequest));
+        VBox.setVgrow(table, Priority.ALWAYS); setDashboardContent(content, page); reload.run();
     }
 
     private void showVerificationQueue(StackPane content, String base) {
@@ -684,12 +877,30 @@ public class MainApp extends Application {
     }
 
     private void showRequestDetails(Map<String, Object> row) {
-        String text = "Request: " + row.get("requestNumber") + "\nTitle: " + row.get("title") + "\nBuilding: " + row.get("building") + "\nRoom: " + row.get("room") + "\nCategory: " + row.get("category") + "\nPriority: " + row.get("priority") + "\nStatus: " + row.get("status") + "\nRequester: " + row.get("requester") + "\n\nDescription:\n" + row.get("description") + "\n\nReview note: " + row.getOrDefault("reviewNote", "");
+        String text = "Request: " + row.get("requestNumber") + "\nTitle: " + row.get("title") + "\nBuilding: " + row.get("building") + "\nRoom: " + row.get("room") + "\nCategory: " + row.get("category") + "\nPriority: " + row.get("priority") + "\nStatus: " + row.get("status") + "\nRequester: " + row.get("requester") + "\nTechnician: " + row.getOrDefault("technician", "") + "\nInstructions: " + row.getOrDefault("instructions", "") + "\n\nProblem description:\n" + row.get("description") + "\n\nReview note: " + row.getOrDefault("reviewNote", "") + "\nRejection reason: " + row.getOrDefault("rejectionReason", "");
         showAlert("Request details", text);
     }
 
     private void showHistory(String base, Map<String, Object> row) {
-        get(base, "/api/requests/" + row.get("id") + "/history").thenAccept(response -> javafx.application.Platform.runLater(() -> showAlert("Request history", isFailure(response) ? errorText(response) : prettyJson(response))));
+        get(base, "/api/requests/" + row.get("id") + "/history").thenAccept(response -> javafx.application.Platform.runLater(() -> {
+            if (isFailure(response)) { showAlert("Request history", errorText(response)); return; }
+            TableView<Map<String, Object>> table = new TableView<>();
+            table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+            addColumn(table, "User ID", "actorId");
+            addColumn(table, "User", "actor");
+            addColumn(table, "Role", "actorRole");
+            addColumn(table, "Status", "status");
+            addColumn(table, "Message / event", "note");
+            addColumn(table, "Time", "createdAt");
+            table.setItems(FXCollections.observableArrayList(jsonList(response)));
+            Dialog<ButtonType> dialog = new Dialog<>();
+            dialog.setTitle("Request history");
+            dialog.setHeaderText("Request " + row.get("requestNumber") + " · message author IDs are shown for accountability");
+            dialog.getDialogPane().setContent(table);
+            dialog.getDialogPane().setPrefSize(940, 480);
+            dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+            dialog.showAndWait();
+        }));
     }
 
     private void showPhotos(String base, Map<String, Object> row) {

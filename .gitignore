@@ -1,0 +1,20 @@
+# Maven build output
+**/target/
+
+# Local H2 database files
+/maintenance-server/data/*.mv.db
+/maintenance-server/data/*.trace.db
+/maintenance-server/data/*.lock.db
+
+# Application logs
+*.log
+
+# IDE files
+.idea/
+*.iml
+.vscode/*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini

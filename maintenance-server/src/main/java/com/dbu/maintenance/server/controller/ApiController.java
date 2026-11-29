@@ -29,6 +29,18 @@ public class ApiController {
         return service.register(r);
     }
 
+    @PostMapping("/admin/technicians")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Object> createTechnician(@RequestBody CreateTechnician request) {
+        return service.createTechnician(request);
+    }
+
+    @PutMapping("/admin/technicians/{id}/password")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, String> resetTechnicianPassword(@PathVariable long id, @RequestBody AdminPasswordReset request) {
+        return service.resetTechnicianPassword(id, request);
+    }
+
     @PostMapping("/auth/login")
     public Map<String, Object> login(@RequestBody LoginUser r) {
         return service.login(r);
@@ -63,25 +75,35 @@ public class ApiController {
         return Map.of("username", u.username, "fullName", u.fullName, "role", u.role, "email", u.email);
     }
 
+    @GetMapping("/notifications")
+    public List<Map<String, Object>> notifications(Authentication a) {
+        return service.notifications(a.getName());
+    }
+
+    @PostMapping("/notifications/{id}/read")
+    public Map<String, Object> markNotificationRead(@PathVariable long id, Authentication a) {
+        return service.markNotificationRead(id, a.getName());
+    }
+
     @GetMapping("/requests")
     public List<Map<String, Object>> list(Authentication a) {
         return service.list(a.getName());
     }
 
     @PostMapping("/requests")
-    @PreAuthorize("hasAnyRole('STUDENT','STAFF')")
+    @PreAuthorize("hasAnyRole('STUDENT','STAFF','ADMIN')")
     public Map<String, Object> create(@RequestBody CreateRequest r, Authentication a) {
         return service.create(r, a.getName());
     }
 
     @PostMapping("/requests/duplicates")
-    @PreAuthorize("hasAnyRole('STUDENT','STAFF')")
+    @PreAuthorize("hasAnyRole('STUDENT','STAFF','ADMIN')")
     public List<Map<String, Object>> duplicates(@RequestBody DuplicateCheck r, Authentication a) {
         return service.duplicates(r, a.getName());
     }
 
     @PostMapping(value = "/requests/{id}/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('STUDENT','STAFF')")
+    @PreAuthorize("hasAnyRole('STUDENT','STAFF','ADMIN')")
     public List<Map<String, Object>> uploadPhotos(@PathVariable("id") long id, @RequestParam("files") List<MultipartFile> files, Authentication a) {
         return service.uploadPhotos(id, a.getName(), files);
     }
@@ -120,7 +142,7 @@ public class ApiController {
     }
 
     @PostMapping("/requests/{id}/information")
-    @PreAuthorize("hasAnyRole('STUDENT','STAFF')")
+    @PreAuthorize("hasAnyRole('STUDENT','STAFF','ADMIN')")
     public Map<String, Object> submitInformation(@PathVariable("id") long id, @RequestBody AdditionalInformation info, Authentication a) {
         return service.submitInformation(id, a.getName(), info);
     }

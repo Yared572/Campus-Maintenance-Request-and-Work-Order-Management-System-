@@ -8,12 +8,17 @@ public final class Requests {
     private Requests() {}
 
     public record RegisterUser(
-            String username,
-            String email,
-            String password,
-            String fullName,
-            String role
-    ) {}
+        String username,
+        String email,
+        String password,
+        String fullName,
+        String role,
+        String institutionalId,
+        String department,
+        String year,
+        String buildingNumber,
+        String phoneNumber
+) {}
 
     public record CreateRequest(
             String title,
@@ -113,4 +118,17 @@ public record TechnicianAvailabilityUpdate(
         java.time.Instant dueAt
 ) {}
 public record AdminPasswordReset(String newPassword) {}
+
+    public record ForgotPasswordRequest(String email) {}
+
+    public record VerifyResetCodeRequest(
+            String email,
+            String code
+    ) {}
+
+    public record ResetPasswordRequest(
+        String email,
+        String resetToken,
+        String newPassword
+) {}
 }

@@ -164,8 +164,29 @@ private void showLogin(Stage stage) {
             "-fx-cursor: hand;"
     );
 
+    // Forgot Password link
+    Button forgotPassword = new Button("Forgot Password?");
+    forgotPassword.setStyle(
+            "-fx-background-color: transparent;" +
+            "-fx-text-fill: #1d4f91;" +
+            "-fx-underline: true;" +
+            "-fx-cursor: hand;"
+    );
+
+    forgotPassword.setOnAction(event -> {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Password Recovery");
+        alert.setHeaderText("Password recovery is not configured yet");
+        alert.setContentText(
+                "Email-based password recovery will be enabled after " +
+                "the university SMTP settings and secure recovery service " +
+                "are configured."
+        );
+        alert.showAndWait();
+    });
+
     // Registration button
-    Button register = new Button("Create a student account");
+    Button register = new Button("REGISTER");
     register.setMaxWidth(Double.MAX_VALUE);
     register.setPrefHeight(42);
     register.setStyle(
@@ -177,75 +198,6 @@ private void showLogin(Stage stage) {
             "-fx-font-weight: bold;" +
             "-fx-cursor: hand;"
     );
-    // ROLE SELECTION
-String[] selectedRole = {null};
-
-Label roleHeading = new Label("Choose your account type");
-roleHeading.setStyle(
-        "-fx-font-size: 25px;" +
-        "-fx-font-weight: bold;" +
-        "-fx-text-fill: #142d4e;"
-);
-
-Label roleSubtitle = new Label(
-        "Select your role to continue to the secure login page."
-);
-roleSubtitle.setStyle(
-        "-fx-font-size: 13px;" +
-        "-fx-text-fill: #64748b;"
-);
-roleSubtitle.setWrapText(true);
-
-GridPane roleGrid = new GridPane();
-roleGrid.setHgap(14);
-roleGrid.setVgap(14);
-roleGrid.setAlignment(Pos.CENTER_LEFT);
-
-String[][] roles = {
-        {"STUDENT", "Student", "Submit and track maintenance requests"},
-        {"STAFF", "Staff", "Report and follow up on maintenance issues"},
-        {"TECHNICIAN", "Technician", "Manage assigned maintenance work"},
-        {"SUPERVISOR", "Supervisor", "Review and supervise operations"},
-        {"ADMIN", "Administrator", "Manage system administration"}
-};
-
-Button[] roleButtons = new Button[roles.length];
-
-for (int i = 0; i < roles.length; i++) {
-
-    String roleCode = roles[i][0];
-
-    Button roleButton = new Button(
-            roles[i][1] + "\n" + roles[i][2]
-    );
-
-    roleButton.setPrefSize(225, 85);
-    roleButton.setWrapText(true);
-    roleButton.setAlignment(Pos.CENTER_LEFT);
-    roleButton.setStyle(
-            "-fx-background-color: #f8fafc;" +
-            "-fx-text-fill: #142d4e;" +
-            "-fx-font-size: 13px;" +
-            "-fx-font-weight: bold;" +
-            "-fx-border-color: #cbd5e1;" +
-            "-fx-border-radius: 8;" +
-            "-fx-background-radius: 8;" +
-            "-fx-padding: 12;" +
-            "-fx-cursor: hand;"
-    );
-
-    roleButtons[i] = roleButton;
-    roleGrid.add(roleButton, i % 2, i / 2);
-}
-
-VBox roleSelection = new VBox(
-        18,
-        roleHeading,
-        roleSubtitle,
-        roleGrid
-);
-roleSelection.setAlignment(Pos.CENTER_LEFT);
-
     // LEFT: University branding panel
     Label university = new Label("DEBRE BERHAN\nUNIVERSITY");
     university.setStyle(
@@ -324,7 +276,7 @@ roleSelection.setAlignment(Pos.CENTER_LEFT);
     Label apiLabel = new Label("Backend server URL");
     apiLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #334155;");
 
-    Label registrationTitle = new Label("New to the system?");
+    Label registrationTitle = new Label("Don't have an account?");
     registrationTitle.setStyle(
             "-fx-font-size: 14px;" +
             "-fx-font-weight: bold;" +
@@ -350,6 +302,7 @@ VBox loginContent = new VBox(
         passwordLabel,
         passwordRow,
         login,
+        forgotPassword,
         output,
         registrationSection,
         new Separator(),
@@ -357,109 +310,18 @@ VBox loginContent = new VBox(
         api
 );
 
-loginContent.setVisible(false);
-loginContent.setManaged(false);
+loginContent.setVisible(true);
+loginContent.setManaged(true);
 
-// Back button
-Button backToRoles = new Button("← Back to account types");
-backToRoles.setStyle(
-        "-fx-background-color: transparent;" +
-        "-fx-text-fill: #1d4f91;" +
-        "-fx-font-weight: bold;" +
-        "-fx-cursor: hand;"
-);
-
-VBox form = new VBox(
-        22,
-        roleSelection,
-        loginContent,
-        backToRoles
-);
-
+// RIGHT: Display the Login page directly.
+VBox form = new VBox(22, loginContent);
 form.setPadding(new Insets(35, 55, 35, 55));
 form.setAlignment(Pos.CENTER_LEFT);
 form.setMaxWidth(570);
 form.setStyle("-fx-background-color: white;");
-
 HBox.setHgrow(form, Priority.ALWAYS);
-
-// Role selection behavior
-java.util.function.Consumer<String> chooseRole = role -> {
-
-    selectedRole[0] = role;
-
-    roleSelection.setVisible(false);
-    roleSelection.setManaged(false);
-
-    loginContent.setVisible(true);
-    loginContent.setManaged(true);
-
-    backToRoles.setVisible(true);
-    backToRoles.setManaged(true);
-
-    String displayRole = switch (role) {
-        case "STUDENT" -> "Student";
-        case "STAFF" -> "Staff";
-        case "TECHNICIAN" -> "Technician";
-        case "SUPERVISOR" -> "Supervisor";
-        case "ADMIN" -> "Administrator";
-        default -> role;
-    };
-
-    welcome.setText("Welcome back, " + displayRole);
-    subtitle.setText(
-            "Sign in using your " + displayRole + " account."
-    );
-
-    boolean isStudent = "STUDENT".equals(role);
-
-    registrationSection.setVisible(isStudent);
-    registrationSection.setManaged(isStudent);
-
-    output.clear();
-};
-
-for (int i = 0; i < roleButtons.length; i++) {
-
-    final String role = roles[i][0];
-
-    roleButtons[i].setOnAction(event ->
-            chooseRole.accept(role)
-    );
-}
-
-backToRoles.setOnAction(event -> {
-
-    selectedRole[0] = null;
-
-    loginContent.setVisible(false);
-    loginContent.setManaged(false);
-
-    roleSelection.setVisible(true);
-    roleSelection.setManaged(true);
-
-    backToRoles.setVisible(false);
-    backToRoles.setManaged(false);
-
-    username.clear();
-    password.clear();
-    visiblePassword.clear();
-    output.clear();
-});
-backToRoles.setVisible(false);
-backToRoles.setManaged(false);
-
-    form.setPadding(new Insets(35, 55, 35, 55));
-    form.setAlignment(Pos.CENTER_LEFT);
-    form.setMaxWidth(570);
-    form.setStyle("-fx-background-color: white;");
-
-    HBox.setHgrow(form, Priority.ALWAYS);
-
-    VBox box = new VBox(new HBox(branding, form));
-    box.setStyle("-fx-background-color: white;");
-
-    // LOGIN ACTION: Existing authentication and role navigation preserved
+VBox box = new VBox(new HBox(branding, form));
+// LOGIN ACTION: Existing authentication and role navigation preserved
     login.setOnAction(event -> {
 
         user = username.getText().trim();
@@ -565,19 +427,41 @@ backToRoles.setManaged(false);
 
         Stage registrationStage = new Stage();
         registrationStage.initOwner(stage);
-        registrationStage.setTitle("Student Registration | DBU");
+        registrationStage.setTitle("Account Registration | DBU");
 
-        TextField regUsername = new TextField();
-        regUsername.setPromptText("Choose a username");
+        // Registration fields in the requested order
+        TextField firstName = new TextField();
+        firstName.setPromptText("Enter your first name");
 
-        PasswordField regPassword = new PasswordField();
-        regPassword.setPromptText("Create a password");
-
-        TextField regFullName = new TextField();
-        regFullName.setPromptText("Enter your full name");
+        TextField lastName = new TextField();
+        lastName.setPromptText("Enter your last name");
 
         TextField regEmail = new TextField();
-        regEmail.setPromptText("Enter your email");
+        regEmail.setPromptText("Enter your email address");
+
+        PasswordField regPassword = new PasswordField();
+        regPassword.setPromptText("Create a password (minimum 8 characters)");
+
+        ComboBox<String> regRole = new ComboBox<>();
+        regRole.getItems().addAll(
+                "Student",
+                "Staff",
+                "Admin",
+                "Technician",
+                "Supervisor"
+        );
+        regRole.setValue("Student");
+        regRole.setMaxWidth(Double.MAX_VALUE);
+
+        TextField institutionalId = new TextField();
+        institutionalId.setPromptText("Enter your institutional ID (optional)");
+
+
+        TextField phoneNumber = new TextField();
+        phoneNumber.setPromptText("Enter your phone number");
+
+        TextField regUsername = new TextField();
+        regUsername.setPromptText("Choose a username for signing in");
 
         Label regStatus = new Label();
         regStatus.setWrapText(true);
@@ -597,28 +481,75 @@ backToRoles.setManaged(false);
 
             String registrationApi = api.getText().trim();
 
-            if (regUsername.getText().trim().isBlank()
-                    || regPassword.getText().isBlank()
-                    || regFullName.getText().trim().isBlank()
-                    || regEmail.getText().trim().isBlank()) {
+            String registrationRole = regRole.getValue();
 
-                regStatus.setText("Please complete all registration fields.");
+            if (firstName.getText().trim().isBlank()
+                    || lastName.getText().trim().isBlank()
+                    || regEmail.getText().trim().isBlank()
+                    || regPassword.getText().isBlank()
+                    || regUsername.getText().trim().isBlank()
+                    || registrationRole == null) {
+
+                regStatus.setText(
+                        "Please complete First Name, Last Name, Email, Password, Role and Username."
+                );
+                return;
+            }
+
+            if (regPassword.getText().length() < 8) {
+                regStatus.setText(
+                        "Password must contain at least 8 characters."
+                );
+                return;
+            }
+
+            String roleValue = registrationRole.toUpperCase();
+
+            if (!roleValue.equals("STUDENT") && !roleValue.equals("STAFF")) {
+                regStatus.setText(
+                        "This role requires an authorized administrator to create the account. Public registration is available for Student and Staff only."
+                );
                 return;
             }
 
             if (registrationApi.isBlank()) {
-                regStatus.setText("Enter the backend API URL on the login page.");
+                regStatus.setText(
+                        "Enter the backend API URL on the login page."
+                );
                 return;
             }
 
             try {
-                String body = mapper.writeValueAsString(Map.of(
-                        "username", regUsername.getText().trim(),
-                        "email", regEmail.getText().trim(),
-                        "password", regPassword.getText(),
-                        "fullName", regFullName.getText().trim(),
-                        "role", "STUDENT"
-                ));
+                Map<String, String> registrationData = new LinkedHashMap<>();
+
+                registrationData.put(
+                        "username",
+                        regUsername.getText().trim()
+                );
+                registrationData.put(
+                        "email",
+                        regEmail.getText().trim()
+                );
+                registrationData.put(
+                        "password",
+                        regPassword.getText()
+                );
+                registrationData.put(
+                        "fullName",
+                        firstName.getText().trim() + " " + lastName.getText().trim()
+                );
+                registrationData.put("role", roleValue);
+                registrationData.put(
+                        "institutionalId",
+                        institutionalId.getText().trim()
+                );
+
+                registrationData.put(
+                        "phoneNumber",
+                        phoneNumber.getText().trim()
+                );
+
+                String body = mapper.writeValueAsString(registrationData);
 
                 createAccount.setDisable(true);
                 regStatus.setText("Creating your account...");
@@ -646,7 +577,7 @@ backToRoles.setManaged(false);
                             );
 
                             regStatus.setText(
-                                    "Registration request completed."
+                                    "Registration successful. You can now sign in."
                             );
                         })
                 );
@@ -659,35 +590,65 @@ backToRoles.setManaged(false);
             }
         });
 
+        Button backToLogin = new Button("Back to Login");
+        backToLogin.setMaxWidth(Double.MAX_VALUE);
+        backToLogin.setPrefHeight(38);
+        backToLogin.setStyle(
+                "-fx-background-color: #f1f5f9;" +
+                "-fx-text-fill: #1d4f91;" +
+                "-fx-font-weight: bold;" +
+                "-fx-border-color: #cbd5e1;" +
+                "-fx-border-radius: 6;" +
+                "-fx-background-radius: 6;" +
+                "-fx-cursor: hand;"
+        );
+        backToLogin.setOnAction(backEvent -> registrationStage.close());
         VBox registrationForm = new VBox(
-                13,
-                new Label("Create your student account"),
-                new Label("Username"),
-                regUsername,
-                new Label("Password"),
-                regPassword,
-                new Label("Full name"),
-                regFullName,
+                10,
+                new Label("Create Your Account"),
+                new Label("First Name"),
+                firstName,
+                new Label("Last Name"),
+                lastName,
                 new Label("Email"),
                 regEmail,
+                new Label("Username"),
+            regUsername,
+            new Label("Password"),
+                regPassword,
+                new Label("Role"),
+                regRole,
+                new Label("Institutional ID (Optional)"),
+                institutionalId,
+
+                new Label("Phone Number"),
+                phoneNumber,
+
                 createAccount,
+                backToLogin,
                 regStatus
         );
 
-        registrationForm.setPadding(new Insets(30));
-        registrationForm.setPrefWidth(420);
+        registrationForm.setPadding(new Insets(25));
+        registrationForm.setPrefWidth(460);
         registrationForm.setStyle(
                 "-fx-background-color: white;" +
                 "-fx-font-size: 13px;"
         );
 
+        ScrollPane registrationScroll = new ScrollPane(registrationForm);
+        registrationScroll.setFitToWidth(true);
+        registrationScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        registrationScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+
         registrationStage.setScene(
-                new Scene(registrationForm, 450, 570)
+                new Scene(registrationScroll, 500, 750)
         );
 
+        registrationStage.setMinWidth(430);
+        registrationStage.setMinHeight(550);
         registrationStage.show();
     });
-
     stage.setMinWidth(850);
     stage.setMinHeight(600);
     stage.setScene(new Scene(box, 1000, 700));
@@ -1073,8 +1034,8 @@ private void loadSupervisorOverview(
 
                     Label workflowInfo =
                             new Label(
-                                    "Review requests → Approve → Assign technician "
-                                            + "→ Monitor work → Verify completion"
+                                    "Review requests â†’ Approve â†’ Assign technician "
+                                            + "â†’ Monitor work â†’ Verify completion"
                             );
 
                     workflowInfo.setStyle(

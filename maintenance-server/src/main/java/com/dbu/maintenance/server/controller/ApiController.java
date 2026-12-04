@@ -1,5 +1,6 @@
 package com.dbu.maintenance.server.controller;
 import com.dbu.maintenance.server.service.MaintenanceService;
+import com.dbu.maintenance.server.service.PasswordRecoveryService;
 import com.dbu.maintenance.application.dto.Requests.*;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
@@ -10,9 +11,22 @@ import com.dbu.maintenance.application.dto.Requests.TechnicianAvailabilityUpdate
 @RestController @RequestMapping("/api")
 public class ApiController {
  private final MaintenanceService service;
- public ApiController(MaintenanceService s){service=s;}
+ private final PasswordRecoveryService passwordRecoveryService;
+ public ApiController(MaintenanceService s, PasswordRecoveryService recovery){service=s;passwordRecoveryService=recovery;}
  @GetMapping("/health") public Map<String,String> health(){return Map.of("status","UP");}
  @PostMapping("/auth/register") public Map<String,Object> register(@RequestBody RegisterUser r){return service.register(r);}
+ @PostMapping("/auth/forgot-password")
+ public Map<String,Object> forgotPassword(@RequestBody ForgotPasswordRequest r){
+     return passwordRecoveryService.requestCode(r);
+ }
+ @PostMapping("/auth/verify-reset-code")
+ public Map<String,Object> verifyResetCode(@RequestBody VerifyResetCodeRequest r){
+     return passwordRecoveryService.verifyCode(r);
+ }
+ @PostMapping("/auth/reset-password")
+ public Map<String,Object> resetPassword(@RequestBody ResetPasswordRequest r){
+     return passwordRecoveryService.resetPassword(r);
+ }
  @GetMapping("/auth/me") public Map<String,Object> me(Authentication a){var u=service.user(a.getName());return Map.of("username",u.username,"fullName",u.fullName,"role",u.role,"email",u.email);}
 
 @GetMapping("/technician/profile")

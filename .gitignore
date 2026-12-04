@@ -1,0 +1,26 @@
+﻿# Maven build output
+**/target/
+
+# Local database files (preserve SQL scripts)
+**/data/
+*.mv.db
+*.trace.db
+*.lock.db
+*.h2.db
+
+# Logs
+*.log
+
+# Backup files
+*.bak
+*.backup
+*.before-*.bak
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# Operating system files
+.DS_Store
+Thumbs.db

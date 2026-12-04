@@ -34,6 +34,19 @@ public class UserEntity {
     @Column(length = 30)
     public String phoneNumber;
 
+    // Optional registration and institutional profile fields
+    @Column(length = 50)
+    public String institutionalId;
+
+    @Column(length = 100)
+    public String department;
+
+    @Column(name = "academic_year", length = 30)
+    public String year;
+
+    @Column(length = 50)
+    public String buildingNumber;
+
     @Column(length = 100)
     public String specialization;
 

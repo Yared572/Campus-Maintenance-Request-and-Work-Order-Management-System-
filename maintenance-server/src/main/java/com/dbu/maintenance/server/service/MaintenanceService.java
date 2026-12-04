@@ -15,7 +15,66 @@ import java.util.*;
 public class MaintenanceService {
  private final UserRepository users; private final RequestRepository requests; private final HistoryRepository history; private final PasswordEncoder encoder;
  public MaintenanceService(UserRepository u,RequestRepository r,HistoryRepository h,PasswordEncoder e){users=u;requests=r;history=h;encoder=e;}
- public Map<String,Object> register(RegisterUser in){if(in.username()==null||in.username().isBlank()||in.email()==null||in.password()==null||in.password().length()<8||in.fullName()==null)throw bad("Username, email, name and password (8+ characters) are required"); if(users.existsByUsername(in.username())||users.existsByEmail(in.email()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Username or email already exists"); UserRole role;try{role=UserRole.valueOf(in.role()==null?"STUDENT":in.role().toUpperCase());}catch(Exception e){role=UserRole.STUDENT;} if(role!=UserRole.STUDENT&&role!=UserRole.STAFF)throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Public registration is limited to student and staff accounts"); UserEntity u=users.save(new UserEntity(in.username(),in.email(),encoder.encode(in.password()),in.fullName(),role)); return userView(u);}
+  public Map<String,Object> register(RegisterUser in) {
+      String username = in.username() == null ? "" : in.username().trim();
+      String email = in.email() == null ? "" : in.email().trim();
+      String fullName = in.fullName() == null ? "" : in.fullName().trim();
+      String password = in.password();
+
+      if (username.isBlank() || email.isBlank() || fullName.isBlank()
+              || password == null || password.length() < 8) {
+          throw bad("Username, email, name and password (8+ characters) are required");
+      }
+
+      String roleText = in.role() == null || in.role().isBlank()
+              ? "STUDENT"
+              : in.role().trim().toUpperCase(Locale.ROOT);
+
+      UserRole role;
+      try {
+          role = UserRole.valueOf(roleText);
+      } catch (IllegalArgumentException e) {
+          throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST, "Invalid registration role");
+      }
+
+      if (role != UserRole.STUDENT && role != UserRole.STAFF) {
+          throw new ResponseStatusException(
+                  HttpStatus.FORBIDDEN,
+                  "Public registration is limited to student and staff accounts");
+      }
+
+      if (users.existsByUsername(username) || users.existsByEmail(email)) {
+          throw new ResponseStatusException(
+                  HttpStatus.CONFLICT, "Username or email already exists");
+      }
+
+      UserEntity user = new UserEntity(
+              username,
+              email,
+              encoder.encode(password),
+              fullName,
+              role
+      );
+
+      user.institutionalId = in.institutionalId() == null
+              || in.institutionalId().isBlank() ? null : in.institutionalId().trim();
+
+      user.department = in.department() == null
+              || in.department().isBlank() ? null : in.department().trim();
+
+      user.year = in.year() == null
+              || in.year().isBlank() ? null : in.year().trim();
+
+      user.buildingNumber = in.buildingNumber() == null
+              || in.buildingNumber().isBlank() ? null : in.buildingNumber().trim();
+
+      user.phoneNumber = in.phoneNumber() == null
+              || in.phoneNumber().isBlank() ? null : in.phoneNumber().trim();
+
+      UserEntity savedUser = users.save(user);
+      return userView(savedUser);
+  }
  public UserEntity user(String name){return users.findByUsername(name).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"User not found"));}
 
 public Map<String, Object> technicianProfile(String actor) {
